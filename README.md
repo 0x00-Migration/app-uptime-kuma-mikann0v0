@@ -1,0 +1,52 @@
+# Uptime Kuma for Dopame OS
+
+把 [louislam/uptime-kuma](https://github.com/louislam/uptime-kuma) 迁进 Dopame OS：完整的 Express + Socket.IO 后端和 Vue 前端一起打包，在干净环境里只装本应用即可启动。所有数据与字节都留在应用内，不套远程网页。
+
+## 原项目
+
+- 地址：https://github.com/louislam/uptime-kuma
+- 版本：`2.5.0` 稳定版（提交 `d9a60dfc73140d15111752e4e8910ed4b54bd9a3`）；不用默认分支的 3.0 beta
+- 许可证：MIT，原文见 `LICENSE`（上游 `LICENSE` 的副本）
+- 应用 ID：`uptime-kuma`，显示名 `Uptime Kuma`，应用名认领建议填 `uptime-kuma`
+
+## 改了什么，为什么
+
+逐条改动与原因见 [`patches/README.md`](patches/README.md)。摘要：
+
+| 改动 | 原因 |
+| --- | --- |
+| 用 `bun:sqlite` 实现 node-sqlite3 兼容 shim，替换 `@louislam/sqlite3` | 原生扩展在 Bun 下加载不了；保留 knex/redbean 和全部模型代码不变 |
+| 随包 DB 模板换成已由上游 2.5.0 完整迁移过的 `kuma.db` | 一条老迁移会改写 `sqlite_master`，Bun 的 SQLite 不支持；模板已迁移则跳过 |
+| `server.ts` 设置 `DATA_DIR=ACDE_APP_DATA` 并 `chdir` 到包的 `web/` 目录 | 应用数据写数据目录而非安装目录；上游的相对路径读取（`./dist`、`./db`）仍可用 |
+| 用静态注册的 models-bundle 替代 redbean 的运行时 `autoloadModels` | 打包后没有散落的 `server/model/` 文件 |
+| 前端资源路径改为 `/app/uptime-kuma/dist/assets/...`，后端加路径重写 | 运行时只从应用自身资源加载 ES 模块 |
+| 修复深链接跳转、socket toast 的 `$t`、可选原生依赖解析、构建期 `NODE_ENV=production`、跳过 Prometheus 中间件与 Node inspector | 打包与运行时兼容；CI 构建可复现 |
+
+## 服务
+
+- **随包带的**：jq 不需要；本应用的 SQLite 数据库、前端 `dist/`、`db/` 迁移文件、全部 JS 依赖都打进安装包。DB 文件在首次启动时复制到 `ACDE_APP_DATA`，之后所有写入都在那里。
+- **现场安装的**：无。监控目标由使用者自己决定；本地验证用 `python3 -m http.server 8899`，评测环境联网时可用公网 HTTP/DNS 目标。
+- **通信方式**：`server.ts` 入口启动上游 Express 服务器；`listen(3000)` 被 acdev 改写成私有 AF_UNIX 套接字，页面同源 `fetch('/api/...')` 与 Socket.IO 都走这个套接字；无 TCP 端口、无外部服务。
+
+## 核心功能怎么验
+
+1. 首次进入选择 SQLite 数据库，创建管理员账号 → 出现 Dashboard。
+2. 添加 HTTP(s) 监控 → 页面出现监控项、状态 `Up`、响应时间与心跳历史（例如 `200 - OK`）。
+3. 添加「HTTP(s) - 关键字」监控并填关键字、添加 DNS 监控（用公共解析器 1.1.1.1 查 A 记录）→ 两条监控都能新建并显示探测结果。
+4. 暂停 / 恢复 / 删除监控 → 列表状态与内容相应变化，删除后消失。
+5. 新建状态页，选几个监控项发布 → 状态页可在应用内打开并显示所选监控。
+
+以上步骤已写成 e2e（`e2e/core.e2e.ts`）：`NODE_ENV=production bun /opt/homebrew/lib/node_modules/@dopame/acdev/acdev.mjs test`，4 条全部通过。运行测试前需要在 `127.0.0.1:8899` 起一个测试 HTTP 服务。
+
+## 新功能
+
+暂无。先把上游功能完整迁通；后续可加「一键导出监控配置」「状态页二维码」等，会在此逐条写明用途和验证步骤。
+
+## 总管
+
+- **总管能操作**：原项目界面本身是 Bootstrap + Vue 的原生控件，按钮/输入框/链接都有文字标签；状态以文字（`Up`/`Down`/`Paused`）呈现，便于总管按语义树操作。
+- **总管能调用**：当前 acdev 0.1.3 尚无 `acde:actions`，待公告后补声明与处理函数。
+
+## AI 工具
+
+本次迁移使用 AI 编程助手完成代码分析、适配层、测试与文档起草；上游源码与二进制未经 AI 改写，所有改动记录在 `patches/README.md`。
