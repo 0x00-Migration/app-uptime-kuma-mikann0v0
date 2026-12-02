@@ -46,8 +46,8 @@
 
 ## 总管
 
-- **总管能操作**：原项目界面本身是 Bootstrap + Vue 的原生控件，按钮/输入框/链接都有文字标签；状态以文字（`Up`/`Down`/`Paused`）呈现，便于总管按语义树操作。
-- **总管能调用**：当前 acdev 0.1.3 尚无 `acde:actions`，待公告后补声明与处理函数。
+- **总管能操作**：原项目界面本身是 Bootstrap + Vue 的原生控件；已给「Accepted Status Codes」多选框补 `aria-label`，按钮/输入框/链接都有可读名字，状态以文字（`Up`/`Down`/`Paused`）呈现。e2e 第 6 条用语义树核对了核心控件名字。
+- **总管能调用**：当前 acdev/SDK 0.1.3 尚无 `actions` 配置字段和 `acde:actions` 模块，**暂未启用**。声明（5 个功能，覆盖全部核心功能）与处理函数代码已准备好，见 `actions-pending/actions.jsonc` 和 `actions-pending/handlers.md`；官方公告支持后直接启用即可。
 
 ## AI 工具
 

@@ -1954,6 +1954,7 @@
 
                                     <VueMultiselect
                                         id="acceptedStatusCodes"
+                                        :aria-label="$t('Accepted Status Codes')"
                                         v-model="monitor.accepted_statuscodes"
                                         :options="acceptedWebsocketCodeOptions"
                                         :multiple="true"
@@ -2098,6 +2099,7 @@
 
                                     <VueMultiselect
                                         id="acceptedStatusCodes"
+                                        :aria-label="$t('Accepted Status Codes')"
                                         v-model="monitor.accepted_statuscodes"
                                         :options="acceptedStatusCodeOptions"
                                         :multiple="true"
@@ -2145,6 +2147,7 @@
 
                                 <VueMultiselect
                                     id="acceptedStatusCodes"
+                                    :aria-label="$t('Accepted Status Codes')"
                                     v-model="monitor.accepted_statuscodes"
                                     :options="acceptedStatusCodeOptions"
                                     :multiple="true"

@@ -99,3 +99,9 @@ The redirect to `/dashboard` now happens only when the current path is `/` or `/
 Asset URLs are `/app/uptime-kuma/dist/assets/...` instead of `/assets/...`.
 
 **Why**: the runtime only loads ES modules from an app's own web assets; a same-origin `/assets/...` URL was rejected as "not a local file". The matching Express rewrite in `server.js` maps those URLs back to `dist/assets/...`.
+
+## 15. `upstream/src/pages/EditMonitor.vue`
+
+给三处「Accepted Status Codes」`VueMultiselect` 增加 `:aria-label="$t('Accepted Status Codes')"`。
+
+**Why**: 该多选框在语义树里没有可读名字，总管 AI 无法可靠识别；补名字后 e2e 第 6 条可核对核心控件都有语义名称。

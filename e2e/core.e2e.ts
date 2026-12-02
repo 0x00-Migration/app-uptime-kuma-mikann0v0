@@ -85,3 +85,12 @@ test('5. 新功能：一键导出监控配置', async ({ app }) => {
     await expect(app.locator('#export-config-text')).toHaveValue(/Export Test/, { timeout: 10000 })
     await expect(app.locator('#export-config-download')).toHaveAttribute('download', 'uptime-kuma-monitors.json')
 })
+
+test('6. 总管能操作：核心控件有可读名字', async ({ app }) => {
+    await bootstrap(app)
+    const snap = await app.snapshot()
+    const text = JSON.stringify(snap)
+    expect(text).toContain('Add New Monitor')
+    expect(text).toContain('Search monitored sites')
+    expect(text).toContain('导出监控配置')
+})
