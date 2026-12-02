@@ -75,3 +75,13 @@ test('4. 新建状态页并发布', async ({ app }) => {
     await app.locator('#monitor-submit-btn').click()
     await expect(app.getByText('My Status').first()).toBeVisible({ timeout: 20000 })
 })
+
+test('5. 新功能：一键导出监控配置', async ({ app }) => {
+    await bootstrap(app)
+    await addHttpMonitor(app, 'Export Test')
+    await app.evaluate("document.querySelector('a[href=\"/dashboard\"]').click()")
+    await expect(app.locator('#export-config-btn')).toBeVisible({ timeout: 15000 })
+    await app.locator('#export-config-btn').click()
+    await expect(app.locator('#export-config-text')).toHaveValue(/Export Test/, { timeout: 10000 })
+    await expect(app.locator('#export-config-download')).toHaveAttribute('download', 'uptime-kuma-monitors.json')
+})
