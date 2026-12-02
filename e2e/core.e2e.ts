@@ -94,3 +94,12 @@ test('6. 总管能操作：核心控件有可读名字', async ({ app }) => {
     expect(text).toContain('Search monitored sites')
     expect(text).toContain('导出监控配置')
 })
+
+test('7. 新功能：导出心跳历史 CSV', async ({ app }) => {
+    await bootstrap(app)
+    await addHttpMonitor(app, 'Heartbeat Test')
+    await app.locator('#export-heartbeats-btn').click()
+    await expect(app.locator('#export-heartbeats-text')).toBeVisible({ timeout: 10000 })
+    await expect(app.locator('#export-heartbeats-text')).toHaveValue(/message/, { timeout: 10000 })
+    await expect(app.locator('#export-heartbeats-download')).toHaveAttribute('download', 'uptime-kuma-heartbeats.csv')
+})

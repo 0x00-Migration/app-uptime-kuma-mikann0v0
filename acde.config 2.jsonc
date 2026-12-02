@@ -1,0 +1,18 @@
+{
+  "$schema": "./acde.config.schema.json",
+  "type": "app",
+  "id": "uptime-kuma",
+  "name": "app-uptime-kuma",
+  "label": "Uptime Kuma",
+  "version": "1.0.0",
+  "icon": "dopame-chart",
+  "entry": "/",
+  "framework": "none",
+  "size": [1280, 860],
+  "heapMb": 512,
+  "capabilities": {},
+  "backend": {
+    "entry": "server.ts",
+    "port": 3000
+  }
+}

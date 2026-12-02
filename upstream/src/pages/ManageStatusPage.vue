@@ -35,6 +35,13 @@
                         </div>
                         <div class="actions">
                             <button
+                                class="btn btn-outline-secondary copy-status-link me-2"
+                                @click.stop.prevent="copyStatusLink(statusPage.slug)"
+                            >
+                                <font-awesome-icon icon="copy" />
+                                <span>复制链接</span>
+                            </button>
+                            <button
                                 class="btn btn-danger delete-status-page"
                                 @click.stop.prevent="deleteDialog(statusPage.slug)"
                             >
@@ -43,6 +50,7 @@
                             </button>
                         </div>
                     </a>
+                    <span v-if="copiedLink" class="badge bg-success" id="copied-status-link">已复制：{{ copiedLink }}</span>
                 </template>
                 <div v-else class="d-flex align-items-center justify-content-center my-3 spinner">
                     <font-awesome-icon icon="spinner" size="2x" spin />
@@ -72,11 +80,22 @@ export default {
     data() {
         return {
             selectedStatusSlug: "",
+            copiedLink: "",
         };
     },
     computed: {},
     mounted() {},
     methods: {
+        // New feature: copy the public status page link to the clipboard.
+        async copyStatusLink(slug) {
+            const link = location.origin + "/status/" + slug;
+            this.copiedLink = link;
+            try {
+                await navigator.clipboard.writeText(link);
+            } catch (e) {
+                // The visible confirmation is enough even where clipboard is unavailable.
+            }
+        },
         /**
          * Get the correct URL for the icon
          * @param {string} icon Path for icon

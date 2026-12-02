@@ -11,6 +11,14 @@
                     <div>{{ monitor.id }}</div>
                 </div>
             </h1>
+            <button type="button" class="btn btn-outline-secondary btn-sm mb-2" id="export-heartbeats-btn" @click="exportHeartbeats">
+                导出心跳 CSV
+            </button>
+            <div v-if="heartbeatCsv" class="card card-body mb-3" id="export-heartbeats-panel">
+                <label for="export-heartbeats-text">当前页心跳记录（CSV）</label>
+                <textarea id="export-heartbeats-text" class="form-control" rows="5" :value="heartbeatCsv" readonly></textarea>
+                <a id="export-heartbeats-download" class="btn btn-primary mt-2" :href="heartbeatHref" download="uptime-kuma-heartbeats.csv">下载 CSV</a>
+            </div>
             <!-- eslint-disable-next-line vue/no-v-html-->
             <p v-if="monitor.description" v-html="descriptionHTML"></p>
             <div class="d-flex">
@@ -492,6 +500,8 @@ export default {
             cacheTime: Date.now(),
             importantHeartBeatListLength: 0,
             displayedRecords: [],
+            heartbeatCsv: "",
+            heartbeatHref: "",
             pushMonitor: {
                 showPushExamples: false,
                 currentExample: "javascript-fetch",
@@ -792,6 +802,18 @@ export default {
                 // Handle SQL Server
                 return urlString.replaceAll(/Password=(.+);/gi, "Password=******;");
             }
+        },
+
+        // New feature: export the heartbeats currently shown on this page as CSV.
+        exportHeartbeats() {
+            const quote = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+            const rows = [["time", "status", "ping", "message"]];
+            for (const h of this.displayedRecords || []) {
+                rows.push([new Date(h.time).toISOString(), h.status, h.ping, h.msg]);
+            }
+            const csv = rows.map((row) => row.map(quote).join(",")).join("\n");
+            this.heartbeatCsv = csv;
+            this.heartbeatHref = "data:text/csv;charset=utf-8," + encodeURIComponent(csv);
         },
 
         /**

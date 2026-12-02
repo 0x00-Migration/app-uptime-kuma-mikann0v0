@@ -105,3 +105,15 @@ Asset URLs are `/app/uptime-kuma/dist/assets/...` instead of `/assets/...`.
 给三处「Accepted Status Codes」`VueMultiselect` 增加 `:aria-label="$t('Accepted Status Codes')"`。
 
 **Why**: 该多选框在语义树里没有可读名字，总管 AI 无法可靠识别；补名字后 e2e 第 6 条可核对核心控件都有语义名称。
+
+## 16. `upstream/src/pages/Details.vue`
+
+新增「导出心跳 CSV」按钮：把当前页心跳记录（time/status/ping/message）导出为 CSV 文本，并提供 `download="uptime-kuma-heartbeats.csv"` 的下载链接。
+
+**Why**: 新功能，便于离线分析监控可用性；不影响上游逻辑。
+
+## 17. `upstream/src/pages/ManageStatusPage.vue`
+
+状态页列表每行新增「复制链接」按钮：把 `http://acde.local/status/<slug>` 写入剪贴板并显示「已复制：...」。
+
+**Why**: 新功能，应用窗口没有地址栏，用户无法直接复制状态页地址；按钮解决了这个实际不便。
