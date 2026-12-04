@@ -49,7 +49,7 @@
 ## 总管
 
 - **总管能操作**：原项目界面本身是 Bootstrap + Vue 的原生控件；已给「Accepted Status Codes」多选框补 `aria-label`，按钮/输入框/链接都有可读名字，状态以文字（`Up`/`Down`/`Paused`）呈现。e2e 第 6 条用语义树核对了核心控件名字。
-- **总管能调用**：当前 acdev/SDK 0.1.3 尚无 `actions` 配置字段和 `acde:actions` 模块，**暂未启用**。声明（5 个功能，覆盖全部核心功能）与处理函数代码已准备好，见 `actions-pending/actions.jsonc` 和 `actions-pending/handlers.md`；官方公告支持后直接启用即可。
+- **总管能调用（已启用，acdev 1.2.3）**：声明 5 个功能：`list_monitors`、`add_http_monitor`、`delete_monitor`、`export_monitor_config`、`create_status_page`，覆盖全部核心功能。处理函数在前端 `src/main.js` 用 `acde:actions` 注册；本机 `acdev action uptime-kuma <name> '<json>'` 已逐条实测通过（返回 `approved: false`）。
 
 ## AI 工具
 
