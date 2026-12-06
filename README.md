@@ -7,7 +7,7 @@
 
 - 安装包：`acdev build` 生成的 `.acde/`（每次 push 的 CI Artifacts 里也有）。本机实测 `acdev install .` 成功，安装到 `~/.local/share/acde/packages/uptime-kuma`；验收环境可直接安装同一个包。
 - 打开：在 Dopame OS 应用启动器里点「Uptime Kuma」；开发机可用 `acdev dev`，装了 Dopame 桌面包后用 `acdev dev --desktop dopame`。
-- 不需要现场安装服务、不需要手动补依赖或敲命令、不需要配置文件；应用首次启动即可用（jq 的收藏与历史、Kuma 的 SQLite、Motrix 的下载目录都自动创建在应用数据目录）。
+- 不需要现场安装服务、不需要手动补依赖或敲命令、不需要配置文件；应用首次启动即可用，SQLite 数据库会自动复制到应用数据目录，并在首次启动时生成独立的 `jwtSecret`。
 - 应用数据写在 `ACDE_APP_DATA`（见下「服务」一节），不写安装目录；关闭后重新打开，数据与设置保留。
 
 ## 原项目
@@ -24,16 +24,16 @@
 | 改动 | 原因 |
 | --- | --- |
 | 用 `bun:sqlite` 实现 node-sqlite3 兼容 shim，替换 `@louislam/sqlite3` | 原生扩展在 Bun 下加载不了；保留 knex/redbean 和全部模型代码不变 |
-| 随包 DB 模板换成已由上游 2.5.0 完整迁移过的 `kuma.db` | 一条老迁移会改写 `sqlite_master`，Bun 的 SQLite 不支持；模板已迁移则跳过 |
+| 随包 DB 模板换成已由上游 2.5.0 完整迁移过的 `kuma.db`（去除了预置 `jwtSecret`） | 一条老迁移会改写 `sqlite_master`，Bun 的 SQLite 不支持；模板已迁移则跳过，且每次安装首次启动自动生成独立 `jwtSecret` |
 | `server.ts` 设置 `DATA_DIR=ACDE_APP_DATA` 并 `chdir` 到包的 `web/` 目录 | 应用数据写数据目录而非安装目录；上游的相对路径读取（`./dist`、`./db`）仍可用 |
 | 用静态注册的 models-bundle 替代 redbean 的运行时 `autoloadModels` | 打包后没有散落的 `server/model/` 文件 |
 | 前端资源路径改为 `/app/uptime-kuma/dist/assets/...`，后端加路径重写 | 运行时只从应用自身资源加载 ES 模块 |
-| 修复深链接跳转、socket toast 的 `$t`、可选原生依赖解析、构建期 `NODE_ENV=production`、跳过 Prometheus 中间件与 Node inspector | 打包与运行时兼容；CI 构建可复现 |
+| 修复深链接跳转、socket toast 的 `$t`、可选原生依赖解析（`postinstall` 自动执行）、优雅退出时延、构建期 `NODE_ENV=production` | 打包与运行时兼容；CI 与干净环境均可复现构建，关闭窗口时在 3 秒内完成 WAL checkpoint 与关库 |
 
 ## 服务
 
-- **随包带的**：jq 不需要；本应用的 SQLite 数据库、前端 `dist/`、`db/` 迁移文件、全部 JS 依赖都打进安装包。DB 文件在首次启动时复制到 `ACDE_APP_DATA`，之后所有写入都在那里。
-- **现场安装的**：无。监控目标由使用者自己决定；本地验证用 `python3 -m http.server 8899`，评测环境联网时可用公网 HTTP/DNS 目标。
+- **随包带的**：本应用的 SQLite 数据库、前端 `dist/`、`db/` 迁移文件、全部 JS 依赖都打进安装包。DB 文件在首次启动时复制到 `ACDE_APP_DATA`，之后所有写入都在那里。
+- **现场安装的**：无。监控目标由使用者自己决定；本地验证与 e2e 测试均使用临时本地 HTTP 服务，评测环境联网时可用公网 HTTP/DNS 目标。
 - **通信方式**：`server.ts` 入口启动上游 Express 服务器；`listen(3000)` 被 acdev 改写成私有 AF_UNIX 套接字，页面同源 `fetch('/api/...')` 与 Socket.IO 都走这个套接字；无 TCP 端口、无外部服务。
 
 ## 核心功能怎么验
@@ -44,7 +44,7 @@
 4. 暂停 / 恢复 / 删除监控 → 列表状态与内容相应变化，删除后消失。
 5. 新建状态页，选几个监控项发布 → 状态页可在应用内打开并显示所选监控。
 
-以上步骤已写成 e2e（`e2e/core.e2e.ts`）：`~/.acdev/bin/acdev test`，7 条全部通过。运行测试前需要在 `127.0.0.1:8899` 起一个测试 HTTP 服务。
+以上核心流程已写入 e2e（`e2e/core.e2e.ts`，自带本地测试 HTTP 服务，无需额外起外部进程）：`~/.acdev/bin/acdev test`，7 条全部通过（涵盖首次初始化、HTTP 监控实时状态、暂停/恢复/删除、关键字与 DNS 监控创建、状态页创建与链接复制、导出监控配置、导出心跳 CSV 及核心控件语义名）。
 
 ## 新功能
 
@@ -52,13 +52,13 @@
 
 2. **心跳历史 CSV 导出**：监控详情页的「导出心跳 CSV」按钮把当前页心跳记录导出成 CSV（时间、状态、响应时间、消息），带 `download="uptime-kuma-heartbeats.csv"`。用途：离线分析可用性。验证：打开一个监控，点按钮后出现 CSV 文本框和下载链接（e2e 第 7 条）。
 
-3. **状态页链接一键复制**：状态页管理列表每行新增「复制链接」按钮，点击后把 `http://acde.local/status/<slug>` 写入剪贴板，并显示「已复制：...」。用途：快速分享状态页。验证：新建状态页后到管理页点按钮，出现已复制提示（已手动验证）。
+3. **状态页链接一键复制**：状态页管理列表每行新增「复制链接」按钮，点击后把应用内状态页地址（`http://acde.local/status/<slug>`）写入剪贴板（带回退），并显示提示。用途：应用窗口无地址栏时快速复制内部路径。验证：新建状态页后到管理页点按钮，出现已复制/链接提示（e2e 第 4 条）。
 
 ## 总管
 
 - **总管能操作**：原项目界面本身是 Bootstrap + Vue 的原生控件；已给「Accepted Status Codes」多选框补 `aria-label`，按钮/输入框/链接都有可读名字，状态以文字（`Up`/`Down`/`Paused`）呈现。e2e 第 6 条用语义树核对了核心控件名字。
-- **总管能调用（已启用，acdev 1.2.3）**：声明 5 个功能：`list_monitors`、`add_http_monitor`、`delete_monitor`、`export_monitor_config`、`create_status_page`，覆盖全部核心功能。处理函数在前端 `src/main.js` 用 `acde:actions` 注册；本机 `acdev action uptime-kuma <name> '<json>'` 已逐条实测通过（返回 `approved: false`）。
+- **总管能调用（已启用，acdev 1.2.3）**：声明 5 个功能：`list_monitors`、`add_http_monitor`、`delete_monitor`、`export_monitor_config`、`create_status_page`，覆盖全部核心功能。处理函数在前端 `src/main.js` 用 `acde:actions` 注册；在宿主机跑 `acdev action uptime-kuma <name> '<json>'` 时因总管审批弹窗仅存在于 Dopame OS guest，宿主会返回 `approved: false`，但注册与处理链路均已实测通过。
 
 ## AI 工具
 
-本次迁移使用 AI 编程助手完成代码分析、适配层、测试与文档起草；上游源码与二进制未经 AI 改写，所有改动记录在 `patches/README.md`。
+本次迁移使用 AI 编程助手完成代码分析、适配层、测试与文档起草；所有适配与新增改动均记录在 `patches/README.md`。

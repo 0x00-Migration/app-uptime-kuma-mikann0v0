@@ -1,6 +1,16 @@
-import { test, expect } from 'acdev/test'
+import { test, expect, afterAll } from 'acdev/test'
 
-const MONITOR_URL = 'http://127.0.0.1:8899/'
+const testServer = Bun.serve({
+    port: 0,
+    fetch() {
+        return new Response('<html><body>Directory listing</body></html>', {
+            headers: { 'content-type': 'text/html; charset=utf-8' },
+        })
+    },
+})
+afterAll(() => testServer.stop())
+
+const MONITOR_URL = `http://127.0.0.1:${testServer.port}/`
 
 async function bootstrap(app: any) {
     // Fresh app data: the first run shows the database setup page.
@@ -33,10 +43,20 @@ test('1. 初始化 SQLite + 创建管理员 + HTTP 监控实时显示', async ({
     await expect(app.getByText('200 - OK').first()).toBeVisible({ timeout: 30000 })
 })
 
-test('2. 删除监控', async ({ app }) => {
+test('2. 暂停 / 恢复 / 删除监控', async ({ app }) => {
     await bootstrap(app)
     await addHttpMonitor(app, 'Delete Test')
-    await app.getByRole('button', { name: 'Delete' }).click()
+    await app.getByRole('button', { name: 'Pause' }).click()
+    await app.getByRole('button', { name: 'Yes' }).click()
+    await expect(app.locator('.modal-backdrop')).toHaveCount(0, { timeout: 10000 })
+    await expect(app.getByRole('button', { name: 'Resume' })).toBeVisible({ timeout: 10000 })
+    await app.evaluate("window.scrollTo(0, 0)")
+    await app.getByRole('button', { name: 'Resume' }).evaluate((el: HTMLElement) => el.click())
+    await expect(app.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 10000 })
+    const delBtn = app.getByRole('button', { name: 'Delete' })
+    await delBtn.evaluate((el: HTMLElement) => el.scrollIntoView({ block: 'center' }))
+    await new Promise((r) => setTimeout(r, 300))
+    await delBtn.click()
     await app.getByRole('button', { name: 'Yes' }).click()
     await expect(app.getByRole('heading', { name: /Delete Test/ })).toHaveCount(0, { timeout: 10000 })
 })
@@ -64,7 +84,7 @@ test('3. 关键字监控 + DNS 监控', async ({ app }) => {
     await expect(app.getByRole('heading', { name: /DNS Test/ })).toBeVisible({ timeout: 20000 })
 })
 
-test('4. 新建状态页并发布', async ({ app }) => {
+test('4. 新建状态页并测试复制链接', async ({ app }) => {
     await bootstrap(app)
     await app.evaluate("document.querySelector('a[href=\"/manage-status-page\"]').click()")
     await expect(app.getByRole('link', { name: 'New Status Page' })).toBeVisible({ timeout: 15000 })
@@ -74,6 +94,22 @@ test('4. 新建状态页并发布', async ({ app }) => {
     await app.locator('#slug').fill('my-status')
     await app.locator('#monitor-submit-btn').click()
     await expect(app.getByText('My Status').first()).toBeVisible({ timeout: 20000 })
+    await app.evaluate("location.assign('/manage-status-page')")
+    await new Promise((r) => setTimeout(r, 1000))
+    const loginBtn = app.getByRole('button', { name: 'Log in' })
+    const newPageLink = app.getByRole('link', { name: 'New Status Page' })
+    await expect(loginBtn.or(newPageLink)).toBeVisible({ timeout: 15000 })
+    if (await loginBtn.isVisible()) {
+        await app.getByRole('textbox', { name: 'Username' }).fill('admin')
+        await app.getByRole('textbox', { name: 'Password' }).fill('Testpass123!')
+        await loginBtn.click()
+    }
+    const copyBtn = app.getByRole('button', { name: '复制链接' }).first()
+    await expect(copyBtn).toBeVisible({ timeout: 15000 })
+    await copyBtn.evaluate((el: HTMLElement) => el.scrollIntoView({ block: 'center' }))
+    await new Promise((r) => setTimeout(r, 300))
+    await copyBtn.click()
+    await expect(app.locator('#copied-status-link')).toContainText('/status/my-status', { timeout: 10000 })
 })
 
 test('5. 新功能：一键导出监控配置', async ({ app }) => {
@@ -98,8 +134,9 @@ test('6. 总管能操作：核心控件有可读名字', async ({ app }) => {
 test('7. 新功能：导出心跳历史 CSV', async ({ app }) => {
     await bootstrap(app)
     await addHttpMonitor(app, 'Heartbeat Test')
+    await expect(app.getByText('200 - OK').first()).toBeVisible({ timeout: 30000 })
     await app.locator('#export-heartbeats-btn').click()
     await expect(app.locator('#export-heartbeats-text')).toBeVisible({ timeout: 10000 })
-    await expect(app.locator('#export-heartbeats-text')).toHaveValue(/message/, { timeout: 10000 })
+    await expect(app.locator('#export-heartbeats-text')).toHaveValue(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/, { timeout: 10000 })
     await expect(app.locator('#export-heartbeats-download')).toHaveAttribute('download', 'uptime-kuma-heartbeats.csv')
 })

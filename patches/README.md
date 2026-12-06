@@ -17,7 +17,7 @@ Dialect.prototype._driver = () => require("../sqlite3-bun-shim");
 
 ## 2. `upstream/sqlite3-bun-shim.js` (new)
 
-A node-sqlite3-compatible `Database` (`run`/`all`/`get`/`exec`/`serialize`/`close`, `OPEN_*` flags, callback style with `this.lastID`/`this.changes`). Multi-statement migration SQL falls back to `Database.exec()`.
+A node-sqlite3-compatible `Database` (`run`/`all`/`get`/`exec`/`serialize`/`close`, `OPEN_*` flags, callback style with `this.lastID`/`this.changes`). Uses `db.prepare()` + `finalize()`, converts JS `Date` bindings to Unix ms timestamps, and detects multi-statement migration SQL to run via `Database.exec()`.
 
 **Why**: keeps knex/redbean-node and all model code unchanged.
 
@@ -25,11 +25,11 @@ A node-sqlite3-compatible `Database` (`run`/`all`/`get`/`exec`/`serialize`/`clos
 
 Replaced the upstream `db/kuma.db` template with a database that was fully migrated by Uptime Kuma 2.5.0 itself (running upstream with Node + the original sqlite3 driver, then `PRAGMA wal_checkpoint(TRUNCATE)`).
 
-**Why**: one migration (`patch-monitor-tls-info-add-fk.sql`) rewrites `sqlite_master`, which Bun's SQLite refuses even with `writable_schema`. Starting from an already-migrated template means the patch list is skipped at runtime. The shipped DB contains no users, monitors or secrets beyond an auto-generated JWT secret.
+**Why**: one migration (`patch-monitor-tls-info-add-fk.sql`) rewrites `sqlite_master`, which Bun's SQLite refuses even with `writable_schema`. Starting from an already-migrated template means the patch list is skipped at runtime. Pre-generated `jwtSecret` and WAL `-shm`/`-wal` companion files are stripped (`journal_mode = DELETE`) so each installation generates its own `jwtSecret` on first startup.
 
 ## 4. `server.ts` (new Dopame entry)
 
-- sets `NODE_ENV=production`, `DATA_DIR=ACDE_APP_DATA`;
+- sets `NODE_ENV=production`, `PORT ||= '3000'`, `DATA_DIR=ACDE_APP_DATA`;
 - `process.chdir()` to the built package's `web/` directory so upstream's relative reads (`./dist/index.html`, `./db/...`) work;
 - `require("./upstream/server/server.js")`.
 
@@ -41,25 +41,27 @@ Replaced the upstream `db/kuma.db` template with a database that was fully migra
 
 **Why**: bundling evaluates modules before the entry's assignments run; in `acdev dev` `NODE_ENV` was `development`, which made Uptime Kuma open a Node inspector on port 9229. Production behavior is required in the competition environment.
 
-## 6. `upstream/server/server.js`
+## 6. `upstream/server/server.js` & `upstream/server/database.js` & `upstream/server/uptime-kuma-server.js`
 
 - `process.env.NODE_ENV = "production";` (unconditional)
 - `prometheusAPIMetrics` replaced with a 404 middleware (the real module reads `module.parent.filename`, which does not exist in the bundled CommonJS output)
-- a middleware that rewrites any `.../assets/...` request path to `/assets/...` before the static handler.
+- Express static path rewrite mapping `/app/uptime-kuma/dist/...`, `/app/uptime-kuma/...`, and deep-link `.../assets/...` back to `dist/`
+- `shutdownFunction()` and `Database.close()` sleep reduced from 2000 ms to 150 ms so WAL checkpoint and DB close complete well within Dopame's 3 s `SIGKILL` window
+- `uptime-kuma-server.js` resolves `index.html` candidate paths cleanly relative to `web/`.
 
-**Why**: bundle compatibility and relative frontend asset URLs on deep links.
+**Why**: bundle compatibility, scoped asset URLs on deep links, and reliable graceful shutdown without `SIGKILL` data risk.
 
-## 7. `public/dist/index.html`
+## 7. `upstream/config/vite.config.js` & `public/dist/`
 
-Changed `/assets/...` to `./assets/...` for the JS module and CSS link.
+Configured Vite with `base: "/app/uptime-kuma/dist/"` and `build.rollupOptions.external: ["acde:actions"]`, then rebuilt `public/dist/` cleanly.
 
-**Why**: Dopame's renderer treats absolute module URLs as remote modules and refuses to load them; relative URLs load from the app's own files. `dist/` itself is the unmodified output of upstream `npm run build`.
+**Why**: the runtime only loads ES modules from an app's own scoped web assets (`/app/uptime-kuma/dist/...`), and `acde:actions` is a virtual runtime module provided by Dopame OS.
 
-## 8. Optional dependency stubs (`stubs/`)
+## 8. Optional dependency stubs (`stubs/`) & `scripts/patch-deps.mjs`
 
-`deasync`, `sqlite3`, `better-sqlite3`, `mysql`, `pg-query-stream`, `electron` are replaced by tiny local packages exporting `{}`.
+`deasync`, `sqlite3`, `better-sqlite3`, `mysql`, `pg-query-stream`, `electron` are replaced by tiny local packages exporting `{}`. `scripts/patch-deps.mjs` runs via `package.json` `postinstall` (and in CI) to strip optional `require(...)` calls inside `knex` / `http-cookie-agent` / `playwright-core`.
 
-**Why**: Bun's bundler resolves every `require()` in transitive dependencies, including optional database drivers and Playwright's Electron loader. These code paths are never used (the app uses SQLite + the bun shim), so empty stubs keep the bundle self-contained without native builds.
+**Why**: Bun's bundler resolves every `require()` in transitive dependencies, including optional database drivers and Playwright's Electron loader. Running `patch-deps.mjs` automatically on `bun install` guarantees clean builds on fresh checkouts.
 
 ## 9. `acde.config.jsonc`
 
@@ -94,11 +96,9 @@ The redirect to `/dashboard` now happens only when the current path is `/` or `/
 
 **Why**: Bun's bundler folds `process.env.NODE_ENV` at build time. Building as development bakes in `isDev = true`, which makes Uptime Kuma open a Node inspector on port 9229.
 
-## 14. `public/dist/index.html`
+## 14. `upstream/src/main.js` (`acde:actions`)
 
-Asset URLs are `/app/uptime-kuma/dist/assets/...` instead of `/assets/...`.
-
-**Why**: the runtime only loads ES modules from an app's own web assets; a same-origin `/assets/...` URL was rejected as "not a local file". The matching Express rewrite in `server.js` maps those URLs back to `dist/assets/...`.
+Registered the 5 manager actions (`list_monitors`, `add_http_monitor`, `delete_monitor`, `export_monitor_config`, `create_status_page`) with socket/login readiness waits, sanitized outputs, full HTTP monitor defaults, and structured error handling.
 
 ## 15. `upstream/src/pages/EditMonitor.vue`
 
@@ -106,14 +106,16 @@ Asset URLs are `/app/uptime-kuma/dist/assets/...` instead of `/assets/...`.
 
 **Why**: 该多选框在语义树里没有可读名字，总管 AI 无法可靠识别；补名字后 e2e 第 6 条可核对核心控件都有语义名称。
 
-## 16. `upstream/src/pages/Details.vue`
+## 16. `upstream/src/pages/Dashboard.vue` & `upstream/src/pages/Details.vue`
 
-新增「导出心跳 CSV」按钮：把当前页心跳记录（time/status/ping/message）导出为 CSV 文本，并提供 `download="uptime-kuma-heartbeats.csv"` 的下载链接。
+- `Dashboard.vue`：新增「导出监控配置」按钮，导出监控列表 JSON 并提供 `download="uptime-kuma-monitors.json"` 下载链接。
+- `Details.vue`：新增「导出心跳 CSV」按钮，使用 `dayjs.utc()` 将当前页心跳记录（time/status/ping/message）导出为标准 UTC ISO 时间戳的 CSV 文本，并提供 `download="uptime-kuma-heartbeats.csv"` 下载链接。
 
-**Why**: 新功能，便于离线分析监控可用性；不影响上游逻辑。
+**Why**: 新功能，便于备份监控配置与离线分析监控可用性；不影响上游逻辑。
 
-## 17. `upstream/src/pages/ManageStatusPage.vue`
+## 17. `upstream/src/pages/ManageStatusPage.vue` & `upstream/server/socket-handlers/status-page-socket-handler.js`
 
-状态页列表每行新增「复制链接」按钮：把 `http://acde.local/status/<slug>` 写入剪贴板并显示「已复制：...」。
+- 状态页列表每行新增始终可见的「复制链接」按钮：调用剪贴板 API（带 `execCommand('copy')` 回退）复制 `http://acde.local/status/<slug>` 并显示结果提示。
+- `status-page-socket-handler.js`：在 `addStatusPage` 保存后调用 `StatusPage.sendStatusPageList(...)`，使新建状态页立即同步到列表。
 
-**Why**: 新功能，应用窗口没有地址栏，用户无法直接复制状态页地址；按钮解决了这个实际不便。
+**Why**: 新功能，应用窗口没有地址栏，用户无法直接复制状态页地址；保持操作按钮始终可见也便于总管识别操作。

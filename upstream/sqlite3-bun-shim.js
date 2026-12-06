@@ -5,6 +5,36 @@ const OPEN_READONLY = 1;
 const OPEN_READWRITE = 2;
 const OPEN_CREATE = 4;
 
+function normalizeValue(v) {
+    if (v instanceof Date) return v.getTime();
+    return v;
+}
+
+function normalizeParams(params) {
+    if (params == null) return [];
+    if (Array.isArray(params)) return params.map(normalizeValue);
+    if (typeof params === "object") {
+        const out = {};
+        for (const [k, v] of Object.entries(params)) {
+            out[k] = normalizeValue(v);
+        }
+        return [out];
+    }
+    return [normalizeValue(params)];
+}
+
+function isMultiStatement(sql) {
+    if (typeof sql !== "string") return false;
+    const stripped = sql
+        .replace(/'(?:''|[^'])*'/g, "''")
+        .replace(/"(?:""|[^"])*"/g, '""')
+        .replace(/--[^\n]*/g, "")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .trim()
+        .replace(/;+$/, "");
+    return stripped.includes(";");
+}
+
 class Database {
     constructor(filename, flagsOrCallback, callback) {
         let flags = flagsOrCallback;
@@ -27,16 +57,17 @@ class Database {
 
     _run(sql, params, callback) {
         try {
+            const bound = normalizeParams(params);
             let result;
-            if (params.length > 0) {
-                result = this.db.query(sql).run(...params);
+            if (bound.length === 0 && isMultiStatement(sql)) {
+                this.db.exec(sql);
+                result = { lastInsertRowid: 0, changes: 0 };
             } else {
+                const stmt = this.db.prepare(sql);
                 try {
-                    result = this.db.query(sql).run();
-                } catch (e) {
-                    // Multiple statements (migration files) need exec().
-                    this.db.exec(sql);
-                    result = { lastInsertRowid: 0, changes: 0 };
+                    result = bound.length > 0 ? stmt.run(...bound) : stmt.run();
+                } finally {
+                    stmt.finalize();
                 }
             }
             const ctx = {
@@ -63,7 +94,6 @@ class Database {
             callback = params;
             params = [];
         }
-        if (params == null) params = [];
         return this._run(sql, params, callback);
     }
 
@@ -72,18 +102,18 @@ class Database {
             callback = params;
             params = [];
         }
-        if (params == null) params = [];
         try {
+            const bound = normalizeParams(params);
             let rows;
-            if (params.length > 0) {
-                rows = this.db.query(sql).all(...params);
+            if (bound.length === 0 && isMultiStatement(sql)) {
+                this.db.exec(sql);
+                rows = [];
             } else {
+                const stmt = this.db.prepare(sql);
                 try {
-                    rows = this.db.query(sql).all();
-                } catch (e) {
-                    // Migration files hold multiple statements (PRAGMA + UPDATE...).
-                    this.db.exec(sql);
-                    rows = [];
+                    rows = bound.length > 0 ? stmt.all(...bound) : stmt.all();
+                } finally {
+                    stmt.finalize();
                 }
             }
             if (callback) {
@@ -104,9 +134,15 @@ class Database {
             callback = params;
             params = [];
         }
-        if (params == null) params = [];
         try {
-            const row = params.length > 0 ? this.db.query(sql).get(...params) : this.db.query(sql).get();
+            const bound = normalizeParams(params);
+            const stmt = this.db.prepare(sql);
+            let row;
+            try {
+                row = bound.length > 0 ? stmt.get(...bound) : stmt.get();
+            } finally {
+                stmt.finalize();
+            }
             if (callback) {
                 process.nextTick(() => callback(null, row));
             }

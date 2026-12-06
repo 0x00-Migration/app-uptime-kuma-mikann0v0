@@ -796,7 +796,7 @@ class Database {
         while (true) {
             Database.noReject = true;
             await R.close();
-            await sleep(2000);
+            await sleep(150);
 
             if (Database.noReject) {
                 break;

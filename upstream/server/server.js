@@ -354,8 +354,9 @@ let needSetup = false;
 
     // Dopame patch: relative asset URLs from the SPA must resolve even on deep links.
     app.use((req, res, next) => {
-        const scoped = req.url.indexOf("/app/uptime-kuma/");
-        if (scoped === 0) {
+        if (req.url.startsWith("/app/uptime-kuma/dist/")) {
+            req.url = req.url.slice("/app/uptime-kuma/dist".length);
+        } else if (req.url.startsWith("/app/uptime-kuma/")) {
             req.url = req.url.slice("/app/uptime-kuma".length);
         } else {
             const i = req.url.indexOf("/assets/");
@@ -1994,7 +1995,7 @@ async function shutdownFunction(signal) {
         let monitor = server.monitorList[id];
         await monitor.stop();
     }
-    await sleep(2000);
+    await sleep(150);
     await Database.close();
 
     if (EmbeddedMariaDB.hasInstance()) {

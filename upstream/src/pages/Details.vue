@@ -446,6 +446,7 @@
 
 <script>
 import { defineAsyncComponent } from "vue";
+import dayjs from "dayjs";
 import { useToast } from "vue-toastification";
 const toast = useToast();
 import Confirm from "../components/Confirm.vue";
@@ -809,7 +810,9 @@ export default {
             const quote = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
             const rows = [["time", "status", "ping", "message"]];
             for (const h of this.displayedRecords || []) {
-                rows.push([new Date(h.time).toISOString(), h.status, h.ping, h.msg]);
+                const parsed = h.time ? dayjs.utc(h.time) : null;
+                const isoTime = parsed && parsed.isValid() ? parsed.toISOString() : String(h.time || "");
+                rows.push([isoTime, h.status, h.ping, h.msg]);
             }
             const csv = rows.map((row) => row.map(quote).join(",")).join("\n");
             this.heartbeatCsv = csv;

@@ -50,7 +50,7 @@
                             </button>
                         </div>
                     </a>
-                    <span v-if="copiedLink" class="badge bg-success" id="copied-status-link">已复制：{{ copiedLink }}</span>
+                    <span v-if="copiedLink" class="badge mt-2" :class="copySucceeded ? 'bg-success' : 'bg-secondary'" id="copied-status-link">{{ copySucceeded ? '已复制：' : '链接（请手动复制）：' }}{{ copiedLink }}</span>
                 </template>
                 <div v-else class="d-flex align-items-center justify-content-center my-3 spinner">
                     <font-awesome-icon icon="spinner" size="2x" spin />
@@ -81,20 +81,37 @@ export default {
         return {
             selectedStatusSlug: "",
             copiedLink: "",
+            copySucceeded: false,
         };
     },
     computed: {},
     mounted() {},
     methods: {
-        // New feature: copy the public status page link to the clipboard.
+        // New feature: copy the status page link to the clipboard.
         async copyStatusLink(slug) {
             const link = location.origin + "/status/" + slug;
-            this.copiedLink = link;
+            let ok = false;
             try {
-                await navigator.clipboard.writeText(link);
-            } catch (e) {
-                // The visible confirmation is enough even where clipboard is unavailable.
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(link);
+                    ok = true;
+                }
+            } catch {}
+            if (!ok) {
+                try {
+                    const area = document.createElement("textarea");
+                    area.value = link;
+                    area.setAttribute("readonly", "");
+                    area.style.position = "fixed";
+                    area.style.opacity = "0";
+                    document.body.appendChild(area);
+                    area.select();
+                    ok = document.execCommand("copy");
+                    document.body.removeChild(area);
+                } catch {}
             }
+            this.copySucceeded = ok;
+            this.copiedLink = link;
         },
         /**
          * Get the correct URL for the icon
@@ -174,7 +191,7 @@ export default {
     }
 
     .actions {
-        visibility: hidden;
+        visibility: visible;
         display: flex;
         align-items: center;
 

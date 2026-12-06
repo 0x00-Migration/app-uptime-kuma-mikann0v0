@@ -462,6 +462,7 @@ module.exports.statusPageSocketHandler = (socket) => {
             statusPage.icon = "";
             statusPage.autoRefreshInterval = 300;
             await R.store(statusPage);
+            await StatusPage.sendStatusPageList(UptimeKumaServer.getInstance().io, socket);
 
             callback({
                 ok: true,
