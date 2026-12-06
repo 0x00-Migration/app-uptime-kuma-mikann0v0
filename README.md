@@ -2,6 +2,14 @@
 
 把 [louislam/uptime-kuma](https://github.com/louislam/uptime-kuma) 迁进 Dopame OS：完整的 Express + Socket.IO 后端和 Vue 前端一起打包，在干净环境里只装本应用即可启动。所有数据与字节都留在应用内，不套远程网页。
 
+
+## 安装与启动
+
+- 安装包：`acdev build` 生成的 `.acde/`（每次 push 的 CI Artifacts 里也有）。本机实测 `acdev install .` 成功，安装到 `~/.local/share/acde/packages/uptime-kuma`；验收环境可直接安装同一个包。
+- 打开：在 Dopame OS 应用启动器里点「Uptime Kuma」；开发机可用 `acdev dev`，装了 Dopame 桌面包后用 `acdev dev --desktop dopame`。
+- 不需要现场安装服务、不需要手动补依赖或敲命令、不需要配置文件；应用首次启动即可用（jq 的收藏与历史、Kuma 的 SQLite、Motrix 的下载目录都自动创建在应用数据目录）。
+- 应用数据写在 `ACDE_APP_DATA`（见下「服务」一节），不写安装目录；关闭后重新打开，数据与设置保留。
+
 ## 原项目
 
 - 地址：https://github.com/louislam/uptime-kuma
@@ -36,7 +44,7 @@
 4. 暂停 / 恢复 / 删除监控 → 列表状态与内容相应变化，删除后消失。
 5. 新建状态页，选几个监控项发布 → 状态页可在应用内打开并显示所选监控。
 
-以上步骤已写成 e2e（`e2e/core.e2e.ts`）：`NODE_ENV=production bun /opt/homebrew/lib/node_modules/@dopame/acdev/acdev.mjs test`，4 条全部通过。运行测试前需要在 `127.0.0.1:8899` 起一个测试 HTTP 服务。
+以上步骤已写成 e2e（`e2e/core.e2e.ts`）：`~/.acdev/bin/acdev test`，7 条全部通过。运行测试前需要在 `127.0.0.1:8899` 起一个测试 HTTP 服务。
 
 ## 新功能
 
